@@ -49,7 +49,7 @@ export default function ProfileScreen({ user }: Props) {
   };
 
   if (showSettings) {
-    return <SettingsScreen onClose={() => setShowSettings(false)} />;
+    return <SettingsScreen onClose={() => setShowSettings(false)} user={user} />;
   }
 
   const displayName = user.displayName || 'Profile';
@@ -130,7 +130,7 @@ export default function ProfileScreen({ user }: Props) {
             title="Currency preferences"
             subtitle="Default INR · Live ECB rates"
             theme={theme}
-            comingSoon
+            onPress={() => setShowSettings(true)}
           />
           <View style={[styles.divider, { backgroundColor: theme.divider, marginLeft: 62 }]} />
           <MenuRow
@@ -155,7 +155,7 @@ export default function ProfileScreen({ user }: Props) {
         </SecondaryButton>
 
         <Text style={[styles.version, { color: theme.textMuted }]}>
-          SplitEasy · build 2026.05
+          Dividez · build 2026.05
         </Text>
 
         <View style={{ height: 40 }} />

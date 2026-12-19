@@ -16,7 +16,9 @@ function generateNonce() {
   return Math.random().toString(36).slice(2, 12);
 }
 
-export async function signInWithGoogle(): Promise<void> {
+// Resolves true only once Firebase sign-in has completed. Resolves false when cancelled or failed,
+// so the caller knows to stop showing a loading state.
+export async function signInWithGoogle(): Promise<boolean> {
   const iosClientId = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID;
   const webClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
   const androidClientId = process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID;
@@ -27,7 +29,7 @@ export async function signInWithGoogle(): Promise<void> {
 
   if (!clientId || !webClientId) {
     Alert.alert('Google Sign-In', 'Missing Google client IDs. Check your environment configuration.');
-    return;
+    return false;
   }
 
   try {
@@ -66,13 +68,13 @@ export async function signInWithGoogle(): Promise<void> {
     }
 
     if (result.type === 'dismiss' || result.type === 'cancel') {
-      return;
+      return false;
     }
 
     if (result.type !== 'success' || !('params' in result)) {
       const message = result.type === 'error' ? result.error?.message : undefined;
       Alert.alert('Google Sign-In', message || 'Could not authenticate with Google. Please try again.');
-      return;
+      return false;
     }
 
     const idToken = result.params?.id_token;
@@ -84,13 +86,15 @@ export async function signInWithGoogle(): Promise<void> {
 
     if (!idToken && !accessToken) {
       Alert.alert('Google Sign-In', 'No token returned from Google. Please try again.');
-      return;
+      return false;
     }
 
     const credential = GoogleAuthProvider.credential(idToken ?? null, accessToken ?? null);
     await signInWithCredential(auth, credential);
+    return true;
   } catch (e: any) {
     const message = e?.message || 'Unexpected error signing in with Google.';
     Alert.alert('Google Sign-In', message);
+    return false;
   }
 }

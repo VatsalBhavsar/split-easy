@@ -1,6 +1,6 @@
-# SplitEasy
+# Dividez
 
-SplitEasy is a cross-platform expense-splitting app. Create groups with friends or roommates, log shared expenses, split them evenly or custom, track running balances per member, and settle up — all synced in real time.
+Dividez is a cross-platform expense-splitting app. Create groups with friends or roommates, log shared expenses, split them evenly or custom, track running balances per member, and settle up — all synced in real time.
 
 Built with Expo, so the same codebase ships to iOS, Android, and the web.
 

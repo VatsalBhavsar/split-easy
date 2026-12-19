@@ -1,7 +1,7 @@
 import { createFont, createTamagui, createTokens } from 'tamagui';
 import { animationsReactNative } from '@tamagui/config/v5-rn';
 import { shorthands } from '@tamagui/shorthands/v4';
-import { media, mediaQueryDefaultActive } from '@tamagui/config/dist/cjs/v5-media.cjs';
+import { media, mediaQueryDefaultActive } from '@tamagui/config/v5';
 
 // ─── Spacing & Sizing (8pt grid) ─────────────────────────────────────────────
 const space = {

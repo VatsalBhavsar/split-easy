@@ -55,7 +55,7 @@ export default function AuthScreen() {
             <View style={styles.logoBlock}>
               <Logo size={56} />
               <View style={{ marginTop: 14, alignItems: 'center' }}>
-                <Text style={[styles.appName, { color: theme.text }]}>SplitEasy</Text>
+                <Text style={[styles.appName, { color: theme.text }]}>Dividez</Text>
                 <Text style={[styles.tagline, { color: theme.textSec }]}>Split expenses. Stay friends.</Text>
               </View>
             </View>
@@ -135,7 +135,7 @@ export default function AuthScreen() {
               </View>
             ) : null}
 
-            <PrimaryButton onPress={handleSubmit} loading={loading} full style={styles.cta}>
+            <PrimaryButton onPress={handleSubmit} loading={loading} disabled={googleLoading} full style={styles.cta}>
               {mode === 'signin' ? 'Sign in' : 'Create account'}
             </PrimaryButton>
 
@@ -153,12 +153,17 @@ export default function AuthScreen() {
               size="lg"
               onPress={async () => {
                 setGoogleLoading(true);
-                try { await signInWithGoogle(); } catch {}
-                setGoogleLoading(false);
+                setError('');
+                let signedIn = false;
+                try { signedIn = await signInWithGoogle(); } catch {}
+                // On success, keep the spinner until App switches to the signed-in screen.
+                if (!signedIn) setGoogleLoading(false);
               }}
+              loading={googleLoading}
+              disabled={loading}
               style={styles.googleBtn}
             >
-              Continue with Google
+              {googleLoading ? 'Signing in with Google…' : 'Continue with Google'}
             </SecondaryButton>
 
             {/* Toggle */}

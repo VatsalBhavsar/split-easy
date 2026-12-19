@@ -9,6 +9,7 @@ import MembersScreen from './MembersScreen';
 import GroupBalancesScreen from '../balances/GroupBalancesScreen';
 import CreateSettlementScreen from '../settlements/CreateSettlementScreen';
 import SettlementHistoryScreen from '../settlements/SettlementHistoryScreen';
+import GroupStatsScreen from '../Stats/GroupStatsScreen';
 import { UserProfile } from '../../types/user';
 import { getUsersByIds } from '../../services/userService';
 import { Expense } from '../../types/expense';
@@ -20,6 +21,7 @@ type Route =
   | { name: 'details'; groupId: string }
   | { name: 'members'; groupId: string }
   | { name: 'balances'; groupId: string; baseCurrency: string; members: UserProfile[]; group: Group }
+  | { name: 'stats'; groupId: string; baseCurrency: string; members: UserProfile[]; group: Group }
   | { name: 'history'; groupId: string; baseCurrency: string; members: UserProfile[]; group: Group }
   | { name: 'settle'; groupId: string; baseCurrency: string; members: UserProfile[]; group: Group; edge?: any }
   | { name: 'addExpense'; groupId: string; baseCurrency: string; members: UserProfile[]; group: Group; expense?: Expense }
@@ -103,6 +105,10 @@ export default function GroupsStack({ userId, onClose, pendingAction, onActionHa
           const users = await ensureMembers(memberIds);
           setRoute({ name: 'balances', groupId, baseCurrency, members: users, group });
         }}
+        onOpenStats={async (groupId, baseCurrency, memberIds, group) => {
+          const users = await ensureMembers(memberIds);
+          setRoute({ name: 'stats', groupId, baseCurrency, members: users, group });
+        }}
       />
     );
   }
@@ -151,6 +157,18 @@ export default function GroupsStack({ userId, onClose, pendingAction, onActionHa
           }
           setRoute({ name: 'details', groupId: route.groupId });
         }}
+      />
+    );
+  }
+
+  if (route.name === 'stats') {
+    return (
+      <GroupStatsScreen
+        group={route.group}
+        baseCurrency={route.baseCurrency}
+        members={route.members}
+        currentUserId={userId}
+        onBack={() => setRoute({ name: 'details', groupId: route.groupId })}
       />
     );
   }

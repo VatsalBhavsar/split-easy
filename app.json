@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "split-easy",
+    "name": "Dividez",
     "slug": "split-easy",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "scheme": "spliteasy",
+    "scheme": "dividez",
     "owner": "artinsubject",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
@@ -16,7 +16,7 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.artinsubject.spliteasy",
+      "bundleIdentifier": "com.artinsubject.dividez",
       "buildNumber": "1",
       "usesNonExemptEncryption": false
     },

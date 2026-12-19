@@ -38,6 +38,7 @@ type Props = {
   onViewExpense?: (expense: Expense, groupBaseCurrency: string, memberIds: string[], group: Group) => void;
   onOpenMembers?: (groupId: string) => void;
   onOpenBalances?: (groupId: string, currency: string, members: string[], group: Group) => void;
+  onOpenStats?: (groupId: string, currency: string, members: string[], group: Group) => void;
 };
 
 function getDateKey(value: any): string {
@@ -68,6 +69,7 @@ export default function GroupDetailsScreen({
   onViewExpense,
   onOpenMembers,
   onOpenBalances,
+  onOpenStats,
 }: Props) {
   const theme = useAppTheme();
   const swipeBack = useSwipeBack(onBack);
@@ -263,6 +265,13 @@ export default function GroupDetailsScreen({
                   hitSlop={4}
                 >
                   <MaterialCommunityIcons name="scale-balance" size={20} color={theme.text} />
+                </Pressable>
+                <Pressable
+                  style={[styles.headerBtn, { backgroundColor: theme.cardAlt }]}
+                  onPress={() => group && onOpenStats?.(group.id, baseCurrency, group.members || [], group)}
+                  hitSlop={4}
+                >
+                  <MaterialCommunityIcons name="chart-bar" size={20} color={theme.text} />
                 </Pressable>
                 {adminUser && (
                   <Pressable

@@ -10,7 +10,7 @@ import ConfirmDialog from '../../ui/ConfirmDialog';
 import { Avatar } from '../../ui/Avatar';
 import CurrencyBadge from '../../ui/CurrencyBadge';
 import { formatExpenseDate } from '../../utils/date';
-import { getExpenseIcon } from '../../utils/expenseIcon';
+import { DEFAULT_CATEGORY_ID, getCategoryInfo, getExpenseCategory } from '../../utils/expenseIcon';
 import { avatarColors } from '../../theme';
 import { useAppTheme } from '../../theme';
 import { useSwipeBack } from '../../hooks/useSwipeBack';
@@ -38,7 +38,11 @@ export default function ExpenseDetailsScreen({ expense, members, onBack, onEdit,
   const baseCurrency = expense.baseCurrency ?? displayCurrency;
   const baseAmount = expense.amountInBase;
 
-  const icon = getExpenseIcon(expense.description);
+  // Saved category wins. Older expenses have none, so show the keyword guess and say so.
+  const categoryIsSaved = Boolean(expense.categoryId);
+  const category = categoryIsSaved
+    ? getCategoryInfo(expense.categoryId)
+    : getExpenseCategory(expense.description) ?? getCategoryInfo(DEFAULT_CATEGORY_ID);
   const [iconBg] = avatarColors(expense.id || expense.description);
 
   const payer = members[expense.paidBy];
@@ -79,7 +83,7 @@ export default function ExpenseDetailsScreen({ expense, members, onBack, onEdit,
         <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
           <View style={styles.detailTop}>
             <View style={[styles.catIcon, { backgroundColor: iconBg + '22' }]}>
-              <MaterialCommunityIcons name={icon.icon as any} size={22} color={iconBg} />
+              <MaterialCommunityIcons name={category.icon as any} size={22} color={iconBg} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={[styles.expenseDesc, { color: theme.text }]} numberOfLines={2}>
@@ -97,13 +101,24 @@ export default function ExpenseDetailsScreen({ expense, members, onBack, onEdit,
             <CurrencyBadge code={displayCurrency} />
           </View>
           {baseAmount !== undefined && baseCurrency !== displayCurrency ? (
-            <Text style={[styles.baseAmount, { color: theme.textMuted }]}>
-              ≈ {baseCurrency} {baseAmount.toFixed(2)}
-            </Text>
+            <View>
+              <Text style={[styles.baseAmount, { color: theme.textMuted }]}>
+                ≈ {baseCurrency} {baseAmount.toFixed(2)}
+              </Text>
+              {expense.fx?.provider && (
+                <Text style={[styles.rateSource, { color: theme.textMuted }]}>
+                  Rate: {expense.fx.rateToBase.toFixed(4)} ({expense.fx.provider})
+                </Text>
+              )}
+            </View>
           ) : null}
           <Text style={[styles.splitInfo, { color: theme.textSec }]}>
             Paid by <Text style={[styles.payerName, { color: theme.text }]}>{payerName}</Text>
             {' · '}{splitLabel}
+          </Text>
+          <Text style={[styles.splitInfo, { color: theme.textSec }]}>
+            Category <Text style={[styles.payerName, { color: theme.text }]}>{category.label}</Text>
+            {categoryIsSaved ? '' : ' (auto-detected)'}
           </Text>
         </View>
 
@@ -227,6 +242,7 @@ const styles = StyleSheet.create({
     fontSize: 36, fontFamily: 'Inter_700Bold', letterSpacing: -0.8,
   },
   baseAmount: { fontSize: 13, fontFamily: 'Inter_400Regular', marginBottom: 8 },
+  rateSource: { fontSize: 11, fontFamily: 'Inter_400Regular', marginTop: 4 },
   splitInfo: { fontSize: 13, fontFamily: 'Inter_400Regular', marginTop: 4 },
   payerName: { fontFamily: 'Inter_600SemiBold' },
   splitsHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

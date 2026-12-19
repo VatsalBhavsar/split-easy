@@ -10,12 +10,14 @@ import { subscribeToUserGroups } from '../../services/groupService';
 import { Group } from '../../types/group';
 import { useAppTheme } from '../../theme';
 import { getInitials, avatarColors } from '../../theme/colors';
-import { getUsersByIds } from '../../services/userService';
+import { getUsersByIds, getUserProfile } from '../../services/userService';
+import { convertToBase } from '../../services/fxService';
+import { getDateKey } from '../../utils/dateKey';
 import Logo from '../../ui/Logo';
 import { Avatar } from '../../ui/Avatar';
-import BalanceChip from '../../ui/BalanceChip';
 import CurrencyBadge from '../../ui/CurrencyBadge';
 import { AvatarStack } from '../../ui/Avatar';
+import { getCurrencySymbolSync } from '../../services/currenciesService';
 
 type Props = {
   user: User;
@@ -34,20 +36,33 @@ function getGreeting(name?: string | null) {
   return name ? `${time}, ${name.split(' ')[0]} 👋` : `${time} 👋`;
 }
 
-function formatAmountSingle(amounts: Record<string, number>): { amount: number; currency: string } {
-  const entries = Object.entries(amounts).filter(([, v]) => Math.abs(v) > 0.009);
-  if (!entries.length) return { amount: 0, currency: 'INR' };
-  const sorted = entries.sort(([, a], [, b]) => Math.abs(b) - Math.abs(a));
-  return { amount: sorted[0][1], currency: sorted[0][0] };
+function fmtMoney(amount: number, currency: string) {
+  const sym = getCurrencySymbolSync(currency);
+  return `${sym}${Math.round(Math.abs(amount)).toLocaleString('en-IN')}`;
 }
 
-const CURRENCY_SYMBOLS: Record<string, string> = {
-  INR: '₹', USD: '$', EUR: '€', GBP: '£', AUD: 'A$', CAD: 'C$',
-};
-
-function fmtMoney(amount: number, currency: string) {
-  const sym = CURRENCY_SYMBOLS[currency] || currency + ' ';
-  return `${sym}${Math.round(Math.abs(amount)).toLocaleString('en-IN')}`;
+async function convertAndSum(amountsByCurrency: Record<string, number>, targetCurrency: string, dateKey: string): Promise<number> {
+  let total = 0;
+  for (const [currency, amount] of Object.entries(amountsByCurrency)) {
+    if (Math.abs(amount) < 0.01) continue;
+    if (currency === targetCurrency) {
+      total += amount;
+      continue;
+    }
+    try {
+      const { amountInBase } = await convertToBase({
+        amount,
+        fromCurrency: currency,
+        groupBaseCurrency: targetCurrency,
+        dateKey,
+      });
+      total += amountInBase;
+    } catch (e) {
+      console.error(`Failed to convert ${amount} from ${currency} to ${targetCurrency}:`, e);
+      total += amount;
+    }
+  }
+  return total;
 }
 
 export default function HomeScreen({ user, onNewGroup, onOpenGroup, onAddExpense, onSettleUp, onSeeAll, onOpenProfile, onOpenNotifications }: Props) {
@@ -60,8 +75,18 @@ export default function HomeScreen({ user, onNewGroup, onOpenGroup, onAddExpense
   const [profilesMap, setProfilesMap] = useState<Record<string, string>>({});
   const [pullRefreshing, setPullRefreshing] = useState(false);
   const [statsRefreshing, setStatsRefreshing] = useState(false);
+  const [preferredCurrency, setPreferredCurrency] = useState<string>('INR');
+  const [netOwed, setNetOwed] = useState<number>(0);
+  const [netOwe, setNetOwe] = useState<number>(0);
+  const [showBreakdown, setShowBreakdown] = useState(false);
 
   useEffect(() => { setCurrentUser(user); }, [user]);
+
+  useEffect(() => {
+    getUserProfile(user.uid).then(p => {
+      setPreferredCurrency(p?.preferredCurrency || 'INR');
+    }).catch(() => {});
+  }, [user.uid]);
 
   useEffect(() => {
     const unsub = subscribeHomeStats(user.uid, s => setStats(s));
@@ -84,10 +109,19 @@ export default function HomeScreen({ user, onNewGroup, onOpenGroup, onAddExpense
     }).catch(() => {});
   }, [groups]);
 
-  const owed = formatAmountSingle(stats?.owedByCurrency || {});
-  const owe = formatAmountSingle(stats?.oweByCurrency || {});
-  const netAmount = owed.amount - owe.amount;
-  const netCurrency = owed.currency;
+  useEffect(() => {
+    if (!stats) return;
+    const dateKey = getDateKey(new Date());
+    (async () => {
+      const owed = await convertAndSum(stats.owedByCurrency || {}, preferredCurrency, dateKey);
+      const owe = await convertAndSum(stats.oweByCurrency || {}, preferredCurrency, dateKey);
+      setNetOwed(owed);
+      setNetOwe(owe);
+    })();
+  }, [stats, preferredCurrency]);
+
+  const netAmount = netOwed - netOwe;
+  const hasMultipleCurrencies = Object.keys(stats?.owedByCurrency || {}).length + Object.keys(stats?.oweByCurrency || {}).length > 1;
 
   const handleRefreshVerification = async () => {
     setRefreshing(true);
@@ -127,7 +161,7 @@ export default function HomeScreen({ user, onNewGroup, onOpenGroup, onAddExpense
         <View style={styles.topBar}>
           <View style={styles.topLeft}>
             <Logo size={28} />
-            <Text style={[styles.appName, { color: theme.text }]}>SplitEasy</Text>
+            <Text style={[styles.appName, { color: theme.text }]}>Dividez</Text>
           </View>
           <View style={styles.topRight}>
             <Pressable style={[styles.notifBtn, { backgroundColor: theme.cardAlt }]} onPress={onOpenNotifications}>
@@ -184,9 +218,41 @@ export default function HomeScreen({ user, onNewGroup, onOpenGroup, onAddExpense
 
             <Text style={styles.heroLabel}>Total balance</Text>
             <Text style={styles.heroAmount}>
-              {netAmount >= 0 ? '+' : '−'}{fmtMoney(Math.abs(netAmount), netCurrency)}
+              {netAmount >= 0 ? '+' : '−'}{fmtMoney(Math.abs(netAmount), preferredCurrency)}
             </Text>
             <Text style={styles.heroSub}>net across all groups</Text>
+
+            {hasMultipleCurrencies && (
+              <Pressable
+                onPress={() => setShowBreakdown(!showBreakdown)}
+                style={styles.breakdownToggle}
+              >
+                <Text style={styles.breakdownToggleText}>
+                  {showBreakdown ? '▼ Hide' : '▶ Show'} breakdown
+                </Text>
+              </Pressable>
+            )}
+
+            {showBreakdown && hasMultipleCurrencies && (
+              <View style={styles.breakdownContent}>
+                <Text style={styles.breakdownLabel}>Owed (by currency):</Text>
+                {Object.entries(stats?.owedByCurrency || {})
+                  .filter(([, v]) => Math.abs(v) > 0.009)
+                  .map(([curr, amt]) => (
+                    <Text key={`owed-${curr}`} style={styles.breakdownLine}>
+                      {fmtMoney(amt, curr)}
+                    </Text>
+                  ))}
+                <Text style={[styles.breakdownLabel, { marginTop: 8 }]}>Owe (by currency):</Text>
+                {Object.entries(stats?.oweByCurrency || {})
+                  .filter(([, v]) => Math.abs(v) > 0.009)
+                  .map(([curr, amt]) => (
+                    <Text key={`owe-${curr}`} style={styles.breakdownLine}>
+                      {fmtMoney(amt, curr)}
+                    </Text>
+                  ))}
+              </View>
+            )}
 
             <View style={styles.heroStats}>
               <View style={styles.heroStatBlock}>
@@ -194,7 +260,7 @@ export default function HomeScreen({ user, onNewGroup, onOpenGroup, onAddExpense
                   <View style={[styles.heroDot, { backgroundColor: '#6EE7B7' }]} />
                   <Text style={styles.heroStatLabel}>You are owed</Text>
                 </View>
-                <Text style={styles.heroStatAmount}>{fmtMoney(owed.amount, owed.currency)}</Text>
+                <Text style={styles.heroStatAmount}>{fmtMoney(netOwed, preferredCurrency)}</Text>
                 <Text style={styles.heroStatHint}>from {stats?.peopleWhoOweYou || 0} people</Text>
               </View>
               <View style={styles.heroStatBlock}>
@@ -202,7 +268,7 @@ export default function HomeScreen({ user, onNewGroup, onOpenGroup, onAddExpense
                   <View style={[styles.heroDot, { backgroundColor: '#FDA4AF' }]} />
                   <Text style={styles.heroStatLabel}>You owe</Text>
                 </View>
-                <Text style={styles.heroStatAmount}>{fmtMoney(owe.amount, owe.currency)}</Text>
+                <Text style={styles.heroStatAmount}>{fmtMoney(netOwe, preferredCurrency)}</Text>
                 <Text style={styles.heroStatHint}>to {stats?.peopleYouOwe || 0} people</Text>
               </View>
             </View>
@@ -402,6 +468,14 @@ const styles = StyleSheet.create({
     letterSpacing: -1.5, marginTop: 6, lineHeight: 44,
   },
   heroSub: { fontSize: 13, color: 'rgba(255,255,255,0.85)', fontFamily: 'Inter_400Regular', marginTop: 2 },
+  breakdownToggle: { marginTop: 12, paddingVertical: 8 },
+  breakdownToggleText: { fontSize: 12, color: 'rgba(255,255,255,0.8)', fontFamily: 'Inter_500Medium' },
+  breakdownContent: {
+    marginTop: 12, paddingVertical: 10, paddingHorizontal: 12,
+    backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: 10,
+  },
+  breakdownLabel: { fontSize: 11, color: 'rgba(255,255,255,0.7)', fontFamily: 'Inter_500Medium', marginBottom: 4 },
+  breakdownLine: { fontSize: 12, color: 'rgba(255,255,255,0.9)', fontFamily: 'Inter_400Regular', marginLeft: 8, marginBottom: 2 },
   heroStats: { flexDirection: 'row', gap: 12, marginTop: 22 },
   heroStatBlock: {
     flex: 1, backgroundColor: 'rgba(255,255,255,0.14)', borderRadius: 14,

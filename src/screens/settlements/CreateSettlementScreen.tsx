@@ -1,14 +1,14 @@
 import React, { useMemo, useState, useEffect } from 'react';
-import { Platform, View, Text, TextInput, Pressable, ScrollView, StyleSheet, Modal } from 'react-native';
+import { Platform, View, Text, TextInput, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { UserProfile } from '../../types/user';
+import { SettlementKind } from '../../types/settlement';
 import UserPickerModal from '../../components/UserPickerModal';
 import { createSettlement } from '../../services/settlementService';
-import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
-import { formatDateInput, toDate } from '../../utils/date';
 import { recomputeGroupBalances } from '../../services/balanceService';
+import DateField from '../../ui/DateField';
 import PrimaryButton from '../../ui/PrimaryButton';
 import SegmentedControl from '../../ui/SegmentedControl';
 import { Avatar } from '../../ui/Avatar';
@@ -39,10 +39,9 @@ export default function CreateSettlementScreen({
   const [paidTo, setPaidTo] = useState(edgeHint?.toUserId || '');
   const [amount, setAmount] = useState(edgeHint?.amount?.toString() || '');
   const [method, setMethod] = useState<'CASH' | 'UPI' | 'MANUAL'>('CASH');
+  const [kind, setKind] = useState<SettlementKind>('SETTLEMENT');
   const [note, setNote] = useState('');
   const [date, setDate] = useState<Date>(new Date());
-  const [showDate, setShowDate] = useState(false);
-  const [iosDateTemp, setIosDateTemp] = useState<Date>(new Date());
   const [picker, setPicker] = useState<'paidBy' | 'paidTo' | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -59,7 +58,8 @@ export default function CreateSettlementScreen({
 
   const maxOwed = edgeHint?.amount;
   const numericAmount = Number(amount);
-  const overLimit = maxOwed !== undefined && numericAmount > maxOwed;
+  // An advance is not repaying a debt, so it is not capped by what is owed.
+  const overLimit = kind === 'SETTLEMENT' && maxOwed !== undefined && numericAmount > maxOwed;
   const valid = paidBy && paidTo && paidBy !== paidTo && numericAmount > 0 && !overLimit && membersMap[paidBy] && membersMap[paidTo];
 
   const handleSave = async () => {
@@ -87,6 +87,7 @@ export default function CreateSettlementScreen({
         amountInBase,
         fx,
         method,
+        kind,
         note: noteValue || undefined,
         status: 'COMPLETED',
         settledAt: date,
@@ -105,17 +106,6 @@ export default function CreateSettlementScreen({
   const paidByName = paidByProfile?.displayName || paidByProfile?.email || 'Select';
   const paidToName = paidToProfile?.displayName || paidToProfile?.email || 'Select payer';
 
-  const openDatePicker = () => { setIosDateTemp(date); setShowDate(true); };
-
-  const onDateChange = (evt: DateTimePickerEvent, selected?: Date) => {
-    if (Platform.OS === 'android') {
-      setShowDate(false);
-      if (evt.type === 'set' && selected) setDate(selected);
-    } else {
-      if (selected) setIosDateTemp(selected);
-    }
-  };
-
   return (
     <View style={[styles.root, { backgroundColor: theme.bg }]} {...swipeBack}>
       <SafeAreaView edges={['top']} style={{ backgroundColor: theme.bg }}>
@@ -123,7 +113,9 @@ export default function CreateSettlementScreen({
           <Pressable style={[styles.headerBtn, { backgroundColor: theme.cardAlt }]} onPress={onBack} hitSlop={4}>
             <MaterialCommunityIcons name="chevron-left" size={22} color={theme.text} />
           </Pressable>
-          <Text style={[styles.headerTitle, { color: theme.text }]}>Settle up</Text>
+          <Text style={[styles.headerTitle, { color: theme.text }]}>
+            {kind === 'ADVANCE' ? 'Record advance' : 'Settle up'}
+          </Text>
           <View style={{ width: 36 }} />
         </View>
       </SafeAreaView>
@@ -189,6 +181,22 @@ export default function CreateSettlementScreen({
             </Text>
           ) : null}
 
+          <Text style={[styles.sectionLabel, { color: theme.textMuted, marginTop: 16 }]}>TYPE</Text>
+          <SegmentedControl
+            value={kind}
+            onValueChange={(v) => setKind(v as SettlementKind)}
+            buttons={[
+              { value: 'SETTLEMENT', label: 'Settle up' },
+              { value: 'ADVANCE', label: 'Advance' },
+            ]}
+            style={{ marginTop: 6 }}
+          />
+          {kind === 'ADVANCE' ? (
+            <Text style={[styles.hint, { color: theme.textSec }]}>
+              Money paid before any expenses. It is listed as an advance in history, and balances update until the expenses are added.
+            </Text>
+          ) : null}
+
           <Text style={[styles.sectionLabel, { color: theme.textMuted, marginTop: 16 }]}>METHOD</Text>
           <SegmentedControl
             value={method}
@@ -210,14 +218,9 @@ export default function CreateSettlementScreen({
             placeholder="e.g. Dinner settlement"
           />
 
-          <Pressable
-            onPress={() => Platform.OS !== 'web' && openDatePicker()}
-            style={[styles.dateBtn, { borderColor: theme.border, backgroundColor: theme.surface }]}
-          >
-            <MaterialCommunityIcons name="calendar-outline" size={16} color={theme.textMuted} />
-            <Text style={[styles.dateBtnText, { color: theme.text }]}>{formatDateInput(date)}</Text>
-            <MaterialCommunityIcons name="chevron-right" size={16} color={theme.textMuted} />
-          </Pressable>
+          <View style={{ marginTop: 12 }}>
+            <DateField label="Date" value={date} onChange={setDate} />
+          </View>
         </View>
 
         {error ? (
@@ -241,7 +244,7 @@ export default function CreateSettlementScreen({
           full
           size="lg"
         >
-          Mark as settled
+          {kind === 'ADVANCE' ? 'Record advance' : 'Mark as settled'}
         </PrimaryButton>
       </View>
 
@@ -261,25 +264,6 @@ export default function CreateSettlementScreen({
         onSelect={(id) => setPaidTo(id)}
         title="Paid to"
       />
-      {showDate && Platform.OS === 'android' ? (
-        <DateTimePicker value={toDate(date) || new Date()} mode="date" display="default" onChange={onDateChange} />
-      ) : null}
-      {showDate && Platform.OS === 'ios' ? (
-        <Modal transparent animationType="slide" onRequestClose={() => setShowDate(false)}>
-          <Pressable style={styles.dateModalBackdrop} onPress={() => setShowDate(false)} />
-          <View style={[styles.dateModalSheet, { backgroundColor: theme.card }]}>
-            <View style={[styles.dateModalHeader, { borderBottomColor: theme.border }]}>
-              <Pressable onPress={() => setShowDate(false)}>
-                <Text style={[styles.dateModalCancel, { color: theme.textSec }]}>Cancel</Text>
-              </Pressable>
-              <Pressable onPress={() => { setDate(iosDateTemp); setShowDate(false); }}>
-                <Text style={[styles.dateModalDone, { color: theme.primary }]}>Done</Text>
-              </Pressable>
-            </View>
-            <DateTimePicker value={iosDateTemp} mode="date" display="spinner" onChange={onDateChange} style={{ backgroundColor: theme.card }} textColor={theme.text} />
-          </View>
-        </Modal>
-      ) : null}
     </View>
   );
 }
@@ -331,23 +315,11 @@ const styles = StyleSheet.create({
     height: 44, borderWidth: 1, borderRadius: 10,
     paddingHorizontal: 12, fontSize: 16, fontFamily: 'Inter_400Regular', marginTop: 4,
   },
-  dateBtn: {
-    flexDirection: 'row', alignItems: 'center', gap: 10,
-    borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, height: 44, marginTop: 12,
-  },
-  dateBtnText: { flex: 1, fontSize: 14, fontFamily: 'Inter_500Medium' },
   errorText: { fontSize: 13, fontFamily: 'Inter_400Regular', textAlign: 'center' },
+  hint: { fontSize: 12, fontFamily: 'Inter_400Regular', lineHeight: 17, marginTop: 8 },
   bottomBar: {
     position: 'absolute', left: 0, right: 0, bottom: 0,
     paddingHorizontal: 16, paddingBottom: 32, paddingTop: 48,
   },
   bottomFade: { position: 'absolute', top: 0, left: 0, right: 0, height: 48 },
-  dateModalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)' },
-  dateModalSheet: { borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingBottom: 32 },
-  dateModalHeader: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    paddingHorizontal: 20, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  dateModalCancel: { fontSize: 15, fontFamily: 'Inter_400Regular' },
-  dateModalDone: { fontSize: 15, fontFamily: 'Inter_600SemiBold' },
 });

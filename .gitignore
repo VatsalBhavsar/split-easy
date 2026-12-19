@@ -42,3 +42,6 @@ yarn-error.*
 
 # env files
 .env
+
+old-firestore-service-account.json
+new-firestore-service-account.json

@@ -46,7 +46,12 @@ export default function SettlementHistoryScreen({ groupId, currency, onBack }: P
     });
   }, [settlements]);
 
-  const totalAmount = settlements.reduce((sum, s) => sum + (s.amountInBase ?? s.amount), 0);
+  // Advances are money given before expenses, so they are totalled separately from settlements.
+  const isAdvance = (s: Settlement) => s.kind === 'ADVANCE';
+  const settledList = settlements.filter((s) => !isAdvance(s));
+  const advanceList = settlements.filter(isAdvance);
+  const totalAmount = settledList.reduce((sum, s) => sum + (s.amountInBase ?? s.amount), 0);
+  const advancesTotal = advanceList.reduce((sum, s) => sum + (s.amountInBase ?? s.amount), 0);
 
   const handleRefresh = async () => {
     const ids = new Set<string>();
@@ -98,8 +103,13 @@ export default function SettlementHistoryScreen({ groupId, currency, onBack }: P
                 {currency} {totalAmount.toFixed(0)}
               </Text>
               <Text style={[styles.summaryNote, { color: theme.textSec }]}>
-                {settlements.length} settlement{settlements.length !== 1 ? 's' : ''}
+                {settledList.length} settlement{settledList.length !== 1 ? 's' : ''}
               </Text>
+              {advanceList.length > 0 && (
+                <Text style={[styles.summaryNote, { color: theme.textSec }]}>
+                  Advances: {advanceList.length} · {currency} {advancesTotal.toFixed(0)}
+                </Text>
+              )}
             </View>
           )}
 
@@ -112,6 +122,7 @@ export default function SettlementHistoryScreen({ groupId, currency, onBack }: P
               const displayCurrency = item.originalCurrency ?? currency;
               const payerName = payer?.displayName || payer?.email || 'Someone';
               const payeeName = payee?.displayName || payee?.email || 'someone';
+              const advance = isAdvance(item);
 
               return (
                 <React.Fragment key={item.id}>
@@ -120,10 +131,10 @@ export default function SettlementHistoryScreen({ groupId, currency, onBack }: P
                     <Avatar id={item.paidBy} name={payerName} size={40} />
                     <View style={styles.settlementInfo}>
                       <Text style={[styles.settlementTitle, { color: theme.text }]} numberOfLines={1}>
-                        {payerName} paid {payeeName}
+                        {advance ? `${payerName} gave ${payeeName} an advance` : `${payerName} paid ${payeeName}`}
                       </Text>
                       <Text style={[styles.settlementSub, { color: theme.textSec }]}>
-                        {item.method} · {formatExpenseDate(item.settledAt || item.createdAt)}
+                        {advance ? 'Advance · ' : ''}{item.method} · {formatExpenseDate(item.settledAt || item.createdAt)}
                       </Text>
                     </View>
                     <Text style={[styles.settlementAmount, { color: theme.successText }]}>

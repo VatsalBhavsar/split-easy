@@ -15,6 +15,7 @@ import GroupsStack from './src/screens/Groups/GroupsStack';
 import JoinGroupScreen from './src/screens/Groups/JoinGroupScreen';
 import Screen from './src/ui/Screen';
 import { ThemeProvider, useAppTheme } from './src/theme';
+import { CurrenciesProvider } from './src/contexts/CurrenciesContext';
 import { globalStyles } from './src/styles/globalStyles';
 import { ensureUserProfile } from './src/services/userService';
 import { joinGroupByInviteCode } from './src/services/groupService';
@@ -246,7 +247,9 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <ThemeProvider>
-        <AppInner />
+        <CurrenciesProvider>
+          <AppInner />
+        </CurrenciesProvider>
       </ThemeProvider>
     </SafeAreaProvider>
   );

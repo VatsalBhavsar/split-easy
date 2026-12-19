@@ -3,5 +3,6 @@ export type UserProfile = {
   email?: string;
   displayName?: string;
   isGuest?: boolean;
+  preferredCurrency?: string;
 };
 

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { View, Text, Switch, Modal, Pressable, ScrollView, StyleSheet } from 'react-native';
+import { View, Text, Switch, Modal, Pressable, ScrollView, StyleSheet, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -10,15 +10,7 @@ import CurrencyBadge from '../../ui/CurrencyBadge';
 import { getInitials } from '../../theme/colors';
 import { useAppTheme } from '../../theme';
 import { useSwipeBack } from '../../hooks/useSwipeBack';
-
-const CURRENCIES = [
-  { code: 'INR', label: 'Indian Rupee', symbol: '₹' },
-  { code: 'USD', label: 'US Dollar', symbol: '$' },
-  { code: 'EUR', label: 'Euro', symbol: '€' },
-  { code: 'GBP', label: 'British Pound', symbol: '£' },
-  { code: 'AUD', label: 'Australian Dollar', symbol: 'A$' },
-  { code: 'CAD', label: 'Canadian Dollar', symbol: 'C$' },
-];
+import { useCurrenciesContext } from '../../contexts/CurrenciesContext';
 
 type Props = {
   userId: string;
@@ -29,6 +21,7 @@ type Props = {
 export default function CreateGroupScreen({ userId, onCreated, onBack }: Props) {
   const theme = useAppTheme();
   const swipeBack = useSwipeBack(onBack);
+  const { allCurrencies, currencies: commonCurrencies, loading: currenciesLoading, isReady } = useCurrenciesContext();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [baseCurrency, setBaseCurrency] = useState('INR');
@@ -37,9 +30,11 @@ export default function CreateGroupScreen({ userId, onCreated, onBack }: Props) 
   const [error, setError] = useState('');
   const [menuVisible, setMenuVisible] = useState(false);
 
+  const displayCurrencies = isReady ? allCurrencies : commonCurrencies;
+
   const selectedCurrency = useMemo(
-    () => CURRENCIES.find(c => c.code === baseCurrency) || CURRENCIES[0],
-    [baseCurrency],
+    () => displayCurrencies.find(c => c.code === baseCurrency) || displayCurrencies[0] || { code: 'INR', label: 'Indian Rupee', symbol: '₹' },
+    [baseCurrency, displayCurrencies],
   );
 
   const handleSubmit = async () => {
@@ -173,28 +168,38 @@ export default function CreateGroupScreen({ userId, onCreated, onBack }: Props) 
               <View style={[styles.sheetHandle, { backgroundColor: theme.borderStrong }]} />
             </View>
             <Text style={[styles.sheetTitle, { color: theme.text }]}>Base currency</Text>
-            {CURRENCIES.map((c) => (
-              <Pressable
-                key={c.code}
-                onPress={() => { setBaseCurrency(c.code); setMenuVisible(false); }}
-                style={({ pressed }) => [
-                  styles.sheetItem,
-                  { borderBottomColor: theme.divider },
-                  pressed && { backgroundColor: theme.cardAlt },
-                ]}
-              >
-                <View style={[styles.symbolBox, { backgroundColor: theme.cardAlt }]}>
-                  <Text style={[styles.symbolText, { color: theme.text }]}>{c.symbol}</Text>
+            <ScrollView style={styles.sheetContent} showsVerticalScrollIndicator>
+              {currenciesLoading ? (
+                <View style={styles.loadingContainer}>
+                  <ActivityIndicator size="small" color={theme.primary} />
                 </View>
-                <View style={styles.sheetItemInfo}>
-                  <Text style={[styles.sheetItemLabel, { color: theme.text }]}>{c.label}</Text>
-                  <Text style={[styles.sheetItemCode, { color: theme.textSec }]}>{c.code}</Text>
-                </View>
-                {c.code === baseCurrency && (
-                  <MaterialCommunityIcons name="check" size={18} color={theme.primary} />
-                )}
-              </Pressable>
-            ))}
+              ) : displayCurrencies.length === 0 ? (
+                <Text style={[styles.noData, { color: theme.textSec }]}>No currencies available</Text>
+              ) : (
+                displayCurrencies.map((c: any) => (
+                  <Pressable
+                    key={c.code}
+                    onPress={() => { setBaseCurrency(c.code); setMenuVisible(false); }}
+                    style={({ pressed }) => [
+                      styles.sheetItem,
+                      { borderBottomColor: theme.divider },
+                      pressed && { backgroundColor: theme.cardAlt },
+                    ]}
+                  >
+                    <View style={[styles.symbolBox, { backgroundColor: theme.cardAlt }]}>
+                      <Text style={[styles.symbolText, { color: theme.text }]}>{c.symbol}</Text>
+                    </View>
+                    <View style={styles.sheetItemInfo}>
+                      <Text style={[styles.sheetItemLabel, { color: theme.text }]}>{c.label}</Text>
+                      <Text style={[styles.sheetItemCode, { color: theme.textSec }]}>{c.code}</Text>
+                    </View>
+                    {c.code === baseCurrency && (
+                      <MaterialCommunityIcons name="check" size={18} color={theme.primary} />
+                    )}
+                  </Pressable>
+                ))
+              )}
+            </ScrollView>
           </Pressable>
         </Pressable>
       </Modal>
@@ -250,12 +255,13 @@ const styles = StyleSheet.create({
   },
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
   sheet: {
-    borderTopLeftRadius: 24, borderTopRightRadius: 24, borderTopWidth: 1, paddingBottom: 32,
+    borderTopLeftRadius: 24, borderTopRightRadius: 24, borderTopWidth: 1, maxHeight: '85%',
   },
+  sheetContent: { paddingBottom: 32 },
   sheetHandleWrap: { alignItems: 'center', paddingTop: 10, paddingBottom: 4 },
   sheetHandle: { width: 36, height: 5, borderRadius: 3 },
   sheetTitle: {
-    fontSize: 17, fontFamily: 'Inter_600SemiBold', paddingHorizontal: 20, paddingBottom: 8,
+    fontSize: 17, fontFamily: 'Inter_600SemiBold', paddingHorizontal: 20, paddingTop: 8, paddingBottom: 8,
   },
   sheetItem: {
     flexDirection: 'row', alignItems: 'center', gap: 14,
@@ -270,4 +276,6 @@ const styles = StyleSheet.create({
   sheetItemInfo: { flex: 1 },
   sheetItemLabel: { fontSize: 15, fontFamily: 'Inter_500Medium' },
   sheetItemCode: { fontSize: 12, fontFamily: 'Inter_400Regular', marginTop: 1 },
+  loadingContainer: { padding: 20, alignItems: 'center', justifyContent: 'center' },
+  noData: { padding: 20, textAlign: 'center', fontSize: 14, fontFamily: 'Inter_400Regular' },
 });

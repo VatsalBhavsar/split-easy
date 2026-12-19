@@ -3,6 +3,7 @@ export type FxRatesDoc = {
   base: string;
   rates: Record<string, number>;
   source: 'ECB';
+  providers?: string[];
   fetchedAt?: any;
 };
 
@@ -11,4 +12,5 @@ export type FxLock = {
   source: 'ECB';
   base: string;
   rateToBase: number;
+  provider?: string;
 };

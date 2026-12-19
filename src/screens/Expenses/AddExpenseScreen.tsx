@@ -1,6 +1,6 @@
 // expo install @react-native-community/datetimepicker
 import React, { useEffect, useMemo, useState } from 'react';
-import { Platform, ScrollView, View, Text, TextInput, Pressable, Modal, StyleSheet } from 'react-native';
+import { Platform, ScrollView, View, Text, TextInput, Pressable, Modal, StyleSheet, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import PrimaryButton from '../../ui/PrimaryButton';
@@ -16,10 +16,13 @@ import ParticipantsPicker from '../../components/ParticipantsPicker';
 import SplitEditor from '../../components/SplitEditor';
 import MemberPickerModal from '../../components/MemberPickerModal';
 import { toDate, formatDateInput } from '../../utils/date';
-import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
+import DateField from '../../ui/DateField';
 import { convertToBase, getDateKeyForExpense } from '../../services/fxService';
+import { getCurrencySymbolSync } from '../../services/currenciesService';
+import { useCurrenciesContext } from '../../contexts/CurrenciesContext';
 import { useAppTheme } from '../../theme';
 import { useSwipeBack } from '../../hooks/useSwipeBack';
+import { EXPENSE_CATEGORIES, DEFAULT_CATEGORY_ID, getCategoryInfo, getExpenseCategory } from '../../utils/expenseIcon';
 
 type Props = {
   groupId: string;
@@ -29,10 +32,6 @@ type Props = {
   currentUser: User;
   onBack: () => void;
   expense?: any;
-};
-
-const CURRENCY_SYMBOLS: Record<string, string> = {
-  INR: '₹', USD: '$', EUR: '€', GBP: '£', AUD: 'A$', CAD: 'C$',
 };
 
 export default function AddExpenseScreen({
@@ -45,6 +44,7 @@ export default function AddExpenseScreen({
   expense,
 }: Props) {
   const theme = useAppTheme();
+  const { allCurrencies, isReady: currenciesReady } = useCurrenciesContext();
   const [description, setDescription] = useState(expense?.description || '');
   const [amount, setAmount] = useState(expense?.amount?.toString() || '');
   const [currency, setCurrency] = useState(
@@ -69,10 +69,21 @@ export default function AddExpenseScreen({
   );
   const [showPaidBy, setShowPaidBy] = useState(false);
   const [showCurrencyMenu, setShowCurrencyMenu] = useState(false);
-  const [showDatePicker, setShowDatePicker] = useState(false);
-  const [iosDateTemp, setIosDateTemp] = useState<Date>(expenseDate);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+
+  // Category: saved value when editing; otherwise guessed from the description until the user picks one.
+  const [categoryId, setCategoryId] = useState<string>(
+    () => expense?.categoryId ?? getExpenseCategory(description)?.id ?? DEFAULT_CATEGORY_ID,
+  );
+  const [categoryTouched, setCategoryTouched] = useState<boolean>(Boolean(expense?.categoryId));
+  const [showCategoryMenu, setShowCategoryMenu] = useState(false);
+  const [categorySearch, setCategorySearch] = useState('');
+
+  useEffect(() => {
+    if (categoryTouched) return;
+    setCategoryId(getExpenseCategory(description)?.id ?? DEFAULT_CATEGORY_ID);
+  }, [description, categoryTouched]);
 
   useEffect(() => {
     const next: Record<string, number> = {};
@@ -108,13 +119,10 @@ export default function AddExpenseScreen({
     }
   }, [multiCurrencyEnabled, currency, groupBaseCurrency]);
 
-  const currencyOptions = useMemo(() => {
-    const defaults = ['INR', 'USD', 'EUR', 'GBP', 'AUD', 'CAD'];
-    const fromGroup = group.supportedCurrencies?.length
-      ? group.supportedCurrencies
-      : [groupBaseCurrency];
-    return Array.from(new Set([...fromGroup, ...defaults]));
-  }, [groupBaseCurrency, group.supportedCurrencies]);
+  const selectedCurrency = useMemo(
+    () => allCurrencies.find(c => c.code === currency) || allCurrencies[0] || { code: 'INR', label: 'Indian Rupee', symbol: '₹' },
+    [currency, allCurrencies],
+  );
 
   const valid =
     description.trim() &&
@@ -167,6 +175,7 @@ export default function AddExpenseScreen({
         splits,
         createdBy: currentUser.uid,
         expenseDate,
+        categoryId,
       };
       if (expense) {
         await updateExpense(groupId, expense.id, payload as any);
@@ -194,21 +203,19 @@ export default function AddExpenseScreen({
   const paidByProfile = memberProfiles[paidBy];
   const paidByName = paidByProfile?.displayName || paidByProfile?.email || 'Select';
 
-  const openDatePicker = () => {
-    setIosDateTemp(expenseDate);
-    setShowDatePicker(true);
+  // Auto-detect: drop the user's pick and use the keyword guess from the description.
+  const useAutoCategory = () => {
+    setCategoryTouched(false);
+    setCategoryId(getExpenseCategory(description)?.id ?? DEFAULT_CATEGORY_ID);
   };
 
-  const handleDateChange = (event: DateTimePickerEvent, selected?: Date) => {
-    if (Platform.OS === 'android') {
-      setShowDatePicker(false);
-      if (event.type === 'set' && selected) setExpenseDate(selected);
-    } else {
-      if (selected) setIosDateTemp(selected);
-    }
-  };
+  const categoryInfo = getCategoryInfo(categoryId);
+  const categorySearchQuery = categorySearch.trim().toLowerCase();
+  const filteredCategories = EXPENSE_CATEGORIES.filter(
+    (c) => !categorySearchQuery || c.label.toLowerCase().includes(categorySearchQuery),
+  );
 
-  const currencySymbol = CURRENCY_SYMBOLS[currency] || currency;
+  const currencySymbol = getCurrencySymbolSync(currency);
   const swipeBack = useSwipeBack(onBack);
 
   return (
@@ -269,14 +276,19 @@ export default function AddExpenseScreen({
               <MaterialCommunityIcons name="chevron-right" size={16} color={theme.textMuted} />
             </Pressable>
           )}
+          <View style={{ marginTop: 10 }}>
+            <DateField label="Date" value={expenseDate} onChange={setExpenseDate} format={formatDateInput} />
+          </View>
           <Pressable
-            onPress={() => Platform.OS !== 'web' && openDatePicker()}
+            onPress={() => setShowCategoryMenu(true)}
             style={[styles.rowBtn, { borderColor: theme.border, backgroundColor: theme.surface }]}
           >
-            <MaterialCommunityIcons name="calendar-outline" size={16} color={theme.textMuted} />
+            <MaterialCommunityIcons name={categoryInfo.icon as any} size={16} color={theme.textMuted} />
             <View style={{ flex: 1 }}>
-              <Text style={[styles.rowBtnLabel, { color: theme.textMuted }]}>Date</Text>
-              <Text style={[styles.rowBtnValue, { color: theme.text }]}>{formatDateInput(expenseDate)}</Text>
+              <Text style={[styles.rowBtnLabel, { color: theme.textMuted }]}>Category (optional)</Text>
+              <Text style={[styles.rowBtnValue, { color: theme.text }]}>
+                {categoryInfo.label}{categoryTouched ? '' : ' (auto-detected)'}
+              </Text>
             </View>
             <MaterialCommunityIcons name="chevron-right" size={16} color={theme.textMuted} />
           </Pressable>
@@ -354,32 +366,6 @@ export default function AddExpenseScreen({
         onSelect={setPaidBy}
       />
 
-      {showDatePicker && Platform.OS === 'android' && (
-        <DateTimePicker value={expenseDate} mode="date" display="default" onChange={handleDateChange} />
-      )}
-      {showDatePicker && Platform.OS === 'ios' && (
-        <Modal transparent animationType="slide" onRequestClose={() => setShowDatePicker(false)}>
-          <Pressable style={styles.dateModalBackdrop} onPress={() => setShowDatePicker(false)} />
-          <View style={[styles.dateModalSheet, { backgroundColor: theme.card }]}>
-            <View style={[styles.dateModalHeader, { borderBottomColor: theme.border }]}>
-              <Pressable onPress={() => setShowDatePicker(false)}>
-                <Text style={[styles.dateModalCancel, { color: theme.textSec }]}>Cancel</Text>
-              </Pressable>
-              <Pressable onPress={() => { setExpenseDate(iosDateTemp); setShowDatePicker(false); }}>
-                <Text style={[styles.dateModalDone, { color: theme.primary }]}>Done</Text>
-              </Pressable>
-            </View>
-            <DateTimePicker
-              value={iosDateTemp}
-              mode="date"
-              display="spinner"
-              onChange={handleDateChange}
-              style={{ backgroundColor: theme.card }}
-              textColor={theme.text}
-            />
-          </View>
-        </Modal>
-      )}
 
       <Modal
         visible={showCurrencyMenu}
@@ -396,24 +382,130 @@ export default function AddExpenseScreen({
               <View style={[styles.sheetHandle, { backgroundColor: theme.borderStrong }]} />
             </View>
             <Text style={[styles.sheetTitle, { color: theme.text }]}>Currency</Text>
-            {currencyOptions.map((opt) => (
-              <Pressable
-                key={opt}
-                onPress={() => { setCurrency(opt); setShowCurrencyMenu(false); }}
-                style={({ pressed }) => [
-                  styles.sheetItem,
-                  { borderBottomColor: theme.divider },
-                  pressed && { backgroundColor: theme.cardAlt },
+            <ScrollView showsVerticalScrollIndicator style={styles.sheetScroll}>
+              {!currenciesReady ? (
+                <View style={{ padding: 20, alignItems: 'center' }}>
+                  <ActivityIndicator size="small" color={theme.primary} />
+                </View>
+              ) : allCurrencies.length === 0 ? (
+                <Text style={[styles.sheetItemText, { color: theme.textSec, padding: 20 }]}>No currencies available</Text>
+              ) : (
+                allCurrencies.map((opt) => (
+                  <Pressable
+                    key={opt.code}
+                    onPress={() => { setCurrency(opt.code); setShowCurrencyMenu(false); }}
+                    style={({ pressed }) => [
+                      styles.sheetItem,
+                      { borderBottomColor: theme.divider },
+                      pressed && { backgroundColor: theme.cardAlt },
+                    ]}
+                  >
+                    <View style={[styles.symbolBox, { backgroundColor: theme.cardAlt }]}>
+                      <Text style={[styles.symbolText, { color: theme.text }]}>{opt.symbol}</Text>
+                    </View>
+                    <View style={styles.sheetItemInfo}>
+                      <Text style={[styles.sheetItemLabel, { color: theme.text }]}>{opt.label}</Text>
+                      <Text style={[styles.sheetItemCode, { color: theme.textSec }]}>{opt.code}</Text>
+                    </View>
+                    {opt.code === currency && (
+                      <MaterialCommunityIcons name="check" size={18} color={theme.primary} />
+                    )}
+                  </Pressable>
+                ))
+              )}
+            </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      <Modal
+        visible={showCategoryMenu}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowCategoryMenu(false)}
+      >
+        <Pressable style={styles.overlay} onPress={() => setShowCategoryMenu(false)}>
+          <Pressable
+            style={[styles.sheet, { backgroundColor: theme.surface, borderColor: theme.border }]}
+            onPress={() => {}}
+          >
+            <View style={styles.sheetHandleWrap}>
+              <View style={[styles.sheetHandle, { backgroundColor: theme.borderStrong }]} />
+            </View>
+            <Text style={[styles.sheetTitle, { color: theme.text }]}>Category</Text>
+            <View style={styles.searchWrap}>
+              <TextInput
+                value={categorySearch}
+                onChangeText={setCategorySearch}
+                placeholder="Search categories"
+                placeholderTextColor={theme.placeholder}
+                style={[
+                  styles.searchInput,
+                  { color: theme.text, borderColor: theme.border },
+                  Platform.OS === 'web' && ({ outlineStyle: 'none' } as any),
                 ]}
-              >
-                <Text style={[styles.sheetItemText, { color: opt === currency ? theme.primary : theme.text }]}>
-                  {opt}
-                </Text>
-                {opt === currency && (
-                  <MaterialCommunityIcons name="check" size={18} color={theme.primary} />
-                )}
-              </Pressable>
-            ))}
+              />
+            </View>
+            <ScrollView
+              showsVerticalScrollIndicator
+              style={styles.sheetScroll}
+              keyboardShouldPersistTaps="handled"
+            >
+              {!categorySearchQuery && (
+                <Pressable
+                  onPress={() => {
+                    useAutoCategory();
+                    setShowCategoryMenu(false);
+                    setCategorySearch('');
+                  }}
+                  style={({ pressed }) => [
+                    styles.sheetItem,
+                    { borderBottomColor: theme.divider },
+                    pressed && { backgroundColor: theme.cardAlt },
+                  ]}
+                >
+                  <View style={[styles.symbolBox, { backgroundColor: theme.primarySoft }]}>
+                    <MaterialCommunityIcons name="auto-fix" size={18} color={theme.primary} />
+                  </View>
+                  <View style={styles.sheetItemInfo}>
+                    <Text style={[styles.sheetItemLabel, { color: theme.text }]}>Auto-detect from description</Text>
+                    <Text style={[styles.sheetItemCode, { color: theme.textSec }]}>Picked from keywords when you save</Text>
+                  </View>
+                  {!categoryTouched && (
+                    <MaterialCommunityIcons name="check" size={18} color={theme.primary} />
+                  )}
+                </Pressable>
+              )}
+              {filteredCategories.map((opt) => (
+                <Pressable
+                  key={opt.id}
+                  onPress={() => {
+                    setCategoryId(opt.id);
+                    setCategoryTouched(true);
+                    setShowCategoryMenu(false);
+                    setCategorySearch('');
+                  }}
+                  style={({ pressed }) => [
+                    styles.sheetItem,
+                    { borderBottomColor: theme.divider },
+                    pressed && { backgroundColor: theme.cardAlt },
+                  ]}
+                >
+                  <View style={[styles.symbolBox, { backgroundColor: theme.cardAlt }]}>
+                    <MaterialCommunityIcons name={opt.icon as any} size={18} color={theme.text} />
+                  </View>
+                  <View style={styles.sheetItemInfo}>
+                    <Text style={[styles.sheetItemLabel, { color: theme.text }]}>{opt.label}</Text>
+                  </View>
+                  {opt.id === categoryId && (
+                    <MaterialCommunityIcons name="check" size={18} color={theme.primary} />
+                  )}
+                </Pressable>
+              ))}
+              {filteredCategories.length === 0 && (
+                <Text style={[styles.sheetItemText, { color: theme.textSec, padding: 20 }]}>No matching categories</Text>
+              )}
+            </ScrollView>
           </Pressable>
         </Pressable>
       </Modal>
@@ -479,24 +571,31 @@ const styles = StyleSheet.create({
   },
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
   sheet: {
-    borderTopLeftRadius: 24, borderTopRightRadius: 24, borderTopWidth: 1, paddingBottom: 32,
+    borderTopLeftRadius: 24, borderTopRightRadius: 24, borderTopWidth: 1, maxHeight: '85%',
   },
+  sheetScroll: { paddingBottom: 32 },
   sheetHandleWrap: { alignItems: 'center', paddingTop: 10, paddingBottom: 4 },
   sheetHandle: { width: 36, height: 5, borderRadius: 3 },
   sheetTitle: {
-    fontSize: 17, fontFamily: 'Inter_600SemiBold', paddingHorizontal: 20, paddingBottom: 8,
+    fontSize: 17, fontFamily: 'Inter_600SemiBold', paddingHorizontal: 20, paddingTop: 8, paddingBottom: 8,
   },
   sheetItem: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingVertical: 14, paddingHorizontal: 20, borderBottomWidth: StyleSheet.hairlineWidth,
+    flexDirection: 'row', alignItems: 'center', gap: 14,
+    paddingVertical: 12, paddingHorizontal: 20, borderBottomWidth: StyleSheet.hairlineWidth,
   },
+  symbolBox: {
+    width: 36, height: 36, borderRadius: 10,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  symbolText: { fontSize: 16, fontFamily: 'Inter_600SemiBold' },
+  sheetItemInfo: { flex: 1 },
+  sheetItemLabel: { fontSize: 15, fontFamily: 'Inter_500Medium' },
+  sheetItemCode: { fontSize: 12, fontFamily: 'Inter_400Regular', marginTop: 1 },
   sheetItemText: { fontSize: 15, fontFamily: 'Inter_400Regular' },
-  dateModalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' },
-  dateModalSheet: { borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingBottom: 32 },
-  dateModalHeader: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    paddingHorizontal: 20, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth,
+  searchWrap: { paddingHorizontal: 20, paddingBottom: 8 },
+  searchInput: {
+    fontSize: 15, fontFamily: 'Inter_400Regular',
+    borderWidth: 1, borderRadius: 10,
+    paddingHorizontal: 12, paddingVertical: 10,
   },
-  dateModalCancel: { fontSize: 16, fontFamily: 'Inter_500Medium' },
-  dateModalDone: { fontSize: 16, fontFamily: 'Inter_600SemiBold' },
 });

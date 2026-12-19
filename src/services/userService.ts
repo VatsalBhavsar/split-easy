@@ -35,6 +35,11 @@ export async function createGuestUser(name: string): Promise<UserProfile> {
   return { id, displayName: name, isGuest: true };
 }
 
+export async function updateUserProfile(userId: string, patch: Partial<UserProfile>): Promise<void> {
+  const ref = doc(db, 'users', userId);
+  await updateDoc(ref, patch as any);
+}
+
 export async function ensureUserProfile(user: User | null) {
   if (!user?.uid) return;
   const ref = doc(db, 'users', user.uid);

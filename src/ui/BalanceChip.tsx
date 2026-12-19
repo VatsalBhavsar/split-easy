@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { useAppTheme } from '../theme';
+import { getCurrencySymbolSync } from '../services/currenciesService';
 
 type Props = {
   amount: number;
@@ -8,12 +9,8 @@ type Props = {
   size?: 'sm' | 'md';
 };
 
-const SYMBOLS: Record<string, string> = {
-  INR: '₹', USD: '$', EUR: '€', GBP: '£', AUD: 'A$', CAD: 'C$',
-};
-
 function fmt(amount: number, currency: string) {
-  const sym = SYMBOLS[currency] || currency + ' ';
+  const sym = getCurrencySymbolSync(currency);
   const abs = Math.abs(amount);
   const num = abs.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
   const sign = amount > 0 ? '+' : amount < 0 ? '−' : '';
