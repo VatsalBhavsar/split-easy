@@ -21,6 +21,7 @@ import { convertToBase, getDateKeyForExpense } from '../../services/fxService';
 import { getCurrencySymbolSync } from '../../services/currenciesService';
 import { useCurrenciesContext } from '../../contexts/CurrenciesContext';
 import { useAppTheme } from '../../theme';
+import { formatAmountDisplay, sanitizeAmountInput } from '../../utils/money';
 import { useSwipeBack } from '../../hooks/useSwipeBack';
 import { EXPENSE_CATEGORIES, DEFAULT_CATEGORY_ID, getCategoryInfo, getExpenseCategory } from '../../utils/expenseIcon';
 
@@ -243,9 +244,10 @@ export default function AddExpenseScreen({
           <View style={styles.amountRow}>
             <Text style={[styles.currencySymbol, { color: theme.textSec }]}>{currencySymbol}</Text>
             <TextInput
-              keyboardType="numeric"
-              value={amount}
-              onChangeText={setAmount}
+              keyboardType="decimal-pad"
+              inputMode="decimal"
+              value={formatAmountDisplay(amount)}
+              onChangeText={(text) => setAmount(sanitizeAmountInput(text))}
               style={[styles.amountInput, { color: theme.text }, Platform.OS === 'web' && ({ outlineStyle: 'none' } as any)]}
               placeholderTextColor={theme.placeholder}
               placeholder="0.00"
